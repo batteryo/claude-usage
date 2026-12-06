@@ -89,11 +89,12 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 .meters { display: grid; gap: 16px; }
 .meter { display: grid; gap: 6px; }
 .meter-top { display: flex; align-items: baseline; gap: 10px; }
-.meter-label { font-weight: 650; font-size: 1.05rem; }
+.meter-label { font-weight: 650; }
+.meter:first-child .meter-label { font-size: 1.15rem; } .meter:first-child .meter-pct { font-size: 1.7rem; } .meter:first-child .track { height: 12px; }
 .meter-word { display: inline-flex; align-items: center; gap: 5px; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
 .meter-word i { width: 8px; height: 8px; border-radius: 50%; }
-.meter-pct { margin-left: auto; font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-.track { height: 12px; border-radius: 999px; background: var(--ok-track); overflow: hidden; }
+.meter-pct { margin-left: auto; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.track { height: 8px; border-radius: 999px; background: var(--ok-track); overflow: hidden; }
 .fill { height: 100%; width: 0; min-width: 0; border-radius: 999px; background: var(--ok-fill); transition: width .5s ease; }
 .meter[data-sev="warn"] .track { background: var(--warn-track); } .meter[data-sev="warn"] .fill, .meter[data-sev="warn"] .meter-word i { background: var(--warn-fill); }
 .meter[data-sev="crit"] .track { background: var(--crit-track); } .meter[data-sev="crit"] .fill, .meter[data-sev="crit"] .meter-word i { background: var(--crit-fill); }
@@ -113,7 +114,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 <div class="wrap">
   <header class="masthead">
     <h1>Claude usage, live</h1>
-    <p class="lede" id="lede">How much Opus each account has left to use this week.</p>
+    <p class="lede" id="lede">How much Opus each account has left this week, with its weekly and Fable usage.</p>
   </header>
 
   <div class="status" id="status" role="status" data-tone="idle">
@@ -124,7 +125,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 
   <main class="cards" id="cards" aria-live="off"></main>
 
-  <p class="foot">The figures are percent of the account's weekly limit, the same scale as the "This week" bar on claude.ai. Opus's share is half of that limit, so a full bar means 50% used by Opus; past that, Opus starts eating into the account's other limits. Figures are accurate to a point or two and update whenever the Claude Swap dashboard checks an account, usually every 5 to 10 minutes. Times are in your time zone.</p>
+  <p class="foot">Opus left is how much of the weekly limit Opus can still use without taking from Fable (Fable needs about half of the weekly limit). Numbers update every 5 to 10 minutes; times are in your time zone.</p>
 </div>
 
 <script>
@@ -174,12 +175,7 @@ function fmtClock(epoch, now) {
 const severity = pct => pct >= 90 ? "crit" : pct >= 75 ? "warn" : "ok";
 const sevWord = pct => pct >= 100 ? "None left" : pct >= 90 ? "Almost none left" : pct >= 75 ? "Running low" : "";
 
-function meterCaption(m, acc, now) {
-  const used = m.ptsOver >= 1 ? "over by " + m.ptsOver + "% · stop using Opus on this account" : m.ptsUsed + "% used of Opus's " + m.ptsAll + "%";
-  if (!m.resetsAt) return used;
-  if (m.resetsAt <= now) return used + " · reset " + fmtClock(m.resetsAt, now) + " · waiting for the next check";
-  return used + " · " + (m.predicted ? "resets about " : "resets ") + fmtClock(m.resetsAt, now) + " · in " + fmtCd(m.resetsAt - now);
-}
+const usedWord = pct => pct >= 100 ? "At limit" : pct >= 90 ? "Near limit" : pct >= 75 ? "High" : "";
 
 function freshLine(acc, now, publisherAlive) {
   const due = Math.max(acc.nextPollAt || 0, acc.backoffUntil || 0);
@@ -245,29 +241,34 @@ function render() {
 
     const meters = el("div", "meters");
     const om = opusMeter(acc, share);
-    for (const m of om ? [om] : []) {
-      const pct = Math.max(0, Math.min(100, m.used));
+    const list = (om ? [om] : []).concat((acc.meters || []).filter(m => m.key !== "5h" || (m.resetsAt && m.resetsAt > Date.now() / 1000)));
+    for (const m of list) {
+      const isOpus = m.key === "opus";
+      const pct = Math.max(0, Math.min(100, Number(isOpus ? m.used : m.pct) || 0));
       const box = el("div", "meter"); box.dataset.sev = severity(pct);
       const top = el("div", "meter-top");
-      top.append(el("span", "meter-label", m.label));
-      const word = sevWord(pct);
+      top.append(el("span", "meter-label", isOpus ? "Opus" : m.key === "7d" ? "Weekly" : m.key === "5h" ? "5-hour" : m.label.replace(" · weekly", "")));
+      const word = isOpus ? (m.ptsOver >= 1 ? "Over by " + m.ptsOver + "% · stop using Opus here" : sevWord(pct)) : usedWord(pct);
       if (word) { const w = el("span", "meter-word"); w.append(el("i"), document.createTextNode(word)); top.append(w); }
-      top.append(el("span", "meter-pct", m.ptsLeft + "% left"));
+      const figure = isOpus ? m.ptsLeft + "% left" : Math.round(pct) + "% used";
+      top.append(el("span", "meter-pct", figure));
       const track = el("div", "track");
       track.setAttribute("role", "meter");
       track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100");
       track.setAttribute("aria-valuenow", String(Math.round(pct)));
-      track.setAttribute("aria-label", "Account " + acc.n + ", Opus: " + Math.round(pct) + "% of its share used, " + m.ptsLeft + "% of the weekly limit left");
+      track.setAttribute("aria-label", "Account " + acc.n + ", " + (isOpus ? "Opus: " + figure + " of the weekly limit" : m.label + ": " + figure));
+      track.title = isOpus ? figure + " · " + m.ptsUsed + "% used of Opus's " + m.ptsAll + "% of the weekly limit" : m.label + ": " + figure;
       const fill = el("div", "fill");
       track.append(fill);
       requestAnimationFrame(() => { fill.style.width = pct + "%"; if (pct > 0) fill.style.minWidth = "3px"; });
-      const cap = el("div", "meter-cap");
-      tickers.push(now => {
-        cap.textContent = meterCaption(m, acc, now);
-        track.title = m.ptsLeft + "% of the weekly limit left · " + cap.textContent;
-      });
-      box.append(top, track, cap);
+      box.append(top, track);
       meters.append(box);
+    }
+    const wk = (acc.meters || []).find(m => m.key === "7d");
+    if (wk && wk.resetsAt) {
+      const resets = el("div", "meter-cap");
+      tickers.push(now => { resets.textContent = wk.resetsAt <= now ? "reset " + fmtClock(wk.resetsAt, now) + " · waiting for the next check" : (wk.predicted ? "resets about " : "resets ") + fmtClock(wk.resetsAt, now) + " · in " + fmtCd(wk.resetsAt - now); });
+      meters.append(resets);
     }
     card.append(meters);
 
