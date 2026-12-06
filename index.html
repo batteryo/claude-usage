@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Claude usage, live</title>
+<meta name="description" content="Live usage meters for the subscribed Claude accounts: weekly and per-model limits, with reset times.">
+<meta property="og:title" content="Claude usage, live">
+<meta property="og:description" content="Live usage meters for the subscribed Claude accounts: weekly and per-model limits, with reset times.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237b2d5f'/%3E%3Crect x='6' y='9' width='20' height='4' rx='2' fill='%23fff' opacity='.35'/%3E%3Crect x='6' y='9' width='13' height='4' rx='2' fill='%23fff'/%3E%3Crect x='6' y='19' width='20' height='4' rx='2' fill='%23fff' opacity='.35'/%3E%3Crect x='6' y='19' width='7' height='4' rx='2' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" media="print" onload="this.media='all'">
+<style>
+/* Layout: one reading column. A masthead, a live-status strip, then one card per account with its meters. */
+:root {
+  --paper: #f7f5f8;
+  --sheet: #ffffff;
+  --ink: #1d1720;
+  --ink-soft: #655c6b;
+  --rule: #e7e1ea;
+  --rule-strong: #cdc4d2;
+  --accent: #7b2d5f;        /* porphyry */
+  --on-accent: #ffffff;
+  --ok-fill: #7b2d5f;   --ok-track: #eddfe8;
+  --warn-fill: #c27100; --warn-track: #f6e6cd;
+  --crit-fill: #d43536; --crit-track: #f8dcdc;
+  --good: #1b7547;
+  --warn: #874800;
+  --warn-wash: #fbf0df;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --ui: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #131015;
+    --sheet: #1c181f;
+    --ink: #efe9f1;
+    --ink-soft: #a89eae;
+    --rule: #2e2833;
+    --rule-strong: #4a4251;
+    --accent: #e8a2cf;
+    --on-accent: #2a0d1f;
+    --ok-fill: #e8a2cf;   --ok-track: #40283a;
+    --warn-fill: #f0aa2c; --warn-track: #43330f;
+    --crit-fill: #ee6b6c; --crit-track: #4a2122;
+    --good: #72d3a1;
+    --warn: #efb466;
+    --warn-wash: #2b2010;
+    color-scheme: dark;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.45 var(--ui); }
+[hidden] { display: none !important; }
+.wrap { max-width: 800px; margin-inline: auto; padding-inline: 16px; padding-block: clamp(28px, 6vw, 56px) 64px; }
+
+.masthead { display: grid; gap: 12px; }
+h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(2.1rem, 1.5rem + 2.6vw, 3.1rem); line-height: 1; letter-spacing: -0.025em; text-wrap: balance; }
+.lede { margin: 0; max-width: 60ch; color: var(--ink-soft); font-size: 1.05rem; }
+
+.status { margin-top: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 14px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; font-variant-numeric: tabular-nums; }
+.status[data-tone="warn"] { background: var(--warn-wash); border-color: transparent; }
+.dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--ink-soft); }
+.status[data-tone="live"] .dot { background: var(--good); animation: pulse 2.4s ease-in-out infinite; }
+.status[data-tone="warn"] .dot { background: var(--warn); }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .status .dot { animation: none !important; } .fill { transition: none !important; } }
+.status-main { font-weight: 650; }
+.status-detail { color: var(--ink-soft); }
+
+.cards { margin-top: 18px; display: grid; gap: 14px; }
+.card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 18px 18px 14px; display: grid; gap: 16px; }
+.card[data-active="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.card-name { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.4rem; line-height: 1.15; }
+.plan { color: var(--ink-soft); }
+.chip { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule-strong); border-radius: 999px; padding: 2px 11px; font-size: .86rem; font-weight: 650; white-space: nowrap; }
+.chip[data-kind="active"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chip[data-kind="wait"] { background: var(--warn-wash); border-color: transparent; color: var(--warn); }
+.why { margin: -8px 0 0; color: var(--ink-soft); font-size: .92rem; font-variant-numeric: tabular-nums; }
+
+.meters { display: grid; gap: 16px; }
+.meter { display: grid; gap: 6px; }
+.meter-top { display: flex; align-items: baseline; gap: 10px; }
+.meter-label { font-weight: 650; }
+.meter-word { display: inline-flex; align-items: center; gap: 5px; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+.meter-word i { width: 8px; height: 8px; border-radius: 50%; }
+.meter-pct { margin-left: auto; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.track { height: 8px; border-radius: 999px; background: var(--ok-track); overflow: hidden; }
+.fill { height: 100%; width: 0; min-width: 0; border-radius: 999px; background: var(--ok-fill); transition: width .5s ease; }
+.meter[data-sev="warn"] .track { background: var(--warn-track); } .meter[data-sev="warn"] .fill, .meter[data-sev="warn"] .meter-word i { background: var(--warn-fill); }
+.meter[data-sev="crit"] .track { background: var(--crit-track); } .meter[data-sev="crit"] .fill, .meter[data-sev="crit"] .meter-word i { background: var(--crit-fill); }
+.meter-cap { color: var(--ink-soft); font-size: .92rem; font-variant-numeric: tabular-nums; }
+
+.fresh { margin: 0; padding-top: 12px; border-top: 1px solid var(--rule); display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.fresh i { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--ink-soft); }
+.fresh[data-tone="good"] i { background: var(--good); }
+.fresh[data-tone="warn"] i { background: var(--warn-fill); }
+.fresh[data-tone="crit"] i { background: var(--crit-fill); }
+
+.empty { padding: 28px 18px; text-align: center; color: var(--ink-soft); background: var(--sheet); border: 1px dashed var(--rule-strong); border-radius: 14px; }
+.foot { margin-top: 28px; color: var(--ink-soft); font-size: .88rem; max-width: 62ch; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <h1>Claude usage, live</h1>
+    <p class="lede" id="lede">Usage meters for the Claude accounts that are subscribed and in use right now.</p>
+  </header>
+
+  <div class="status" id="status" role="status" data-tone="idle">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="status-main" id="status-main">Loading…</span>
+    <span class="status-detail" id="status-detail"></span>
+  </div>
+
+  <main class="cards" id="cards" aria-live="off"></main>
+
+  <p class="foot">The numbers are each account's share of its limit that is used up, as Claude reports it. They are mirrored from the Claude Swap dashboard whenever it checks an account, usually every 5 to 10 minutes, more often near a limit. Times are in your time zone.</p>
+</div>
+
+<script>
+"use strict";
+const REPO = "batteryo/claude-usage";
+const API_URL = "https://api.github.com/repos/" + REPO + "/contents/data.json?ref=data";
+const RAW_URL = "https://raw.githubusercontent.com/" + REPO + "/data/data.json";
+const API_EVERY_MS = 65000;   // GitHub allows 60 unsigned requests an hour per network address
+const RAW_EVERY_MS = 30000;   // fallback source, which GitHub caches for a few minutes
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+
+let data = null;          // the latest payload
+let tickers = [];         // functions that refresh the ticking texts
+let apiBlockedUntil = 0;  // ms epoch; while set, the fallback source is used
+let lastFetchOk = 0, lastFetchTry = 0, fetchError = "";
+let timer = null;
+
+function fmtCd(sec) {
+  const s = Math.floor(sec);
+  if (s <= 0) return "now";
+  if (s < 60) return s + "s";
+  let m = Math.floor(s / 60);
+  if (m < 60) return m + "m " + String(s % 60).padStart(2, "0") + "s";
+  let h = Math.floor(m / 60); m %= 60;
+  if (h < 24) return h + "h " + String(m).padStart(2, "0") + "m";
+  return Math.floor(h / 24) + "d " + (h % 24) + "h";
+}
+function fmtSpan(sec) {
+  sec = Math.max(0, sec);
+  if (sec < 5) return "just now";
+  if (sec < 60) return Math.floor(sec) + "s";
+  let m = Math.floor(sec / 60);
+  if (m < 60) return m + "m";
+  let h = Math.floor(m / 60); m %= 60;
+  if (h < 24) return h + "h " + String(m).padStart(2, "0") + "m";
+  return Math.floor(h / 24) + "d " + (h % 24) + "h";
+}
+const fmtAge = sec => { const s = fmtSpan(sec); return s === "just now" ? s : s + " ago"; };
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+function fmtClock(epoch, now) {
+  const d = new Date(epoch * 1000), diff = epoch - now;
+  return (diff > 0 && diff < 86400) ? timeFmt.format(d) : dayFmt.format(d);
+}
+const severity = pct => pct >= 90 ? "crit" : pct >= 75 ? "warn" : "ok";
+const sevWord = pct => pct >= 100 ? "At limit" : pct >= 90 ? "Near limit" : pct >= 75 ? "High" : "";
+
+function meterCaption(m, acc, now) {
+  if (m.key === "5h") {
+    const fh = acc.fiveHour || {};
+    if (fh.src === "anchor" && fh.end) return "window open · resets about " + fmtClock(fh.end, now) + " · in " + fmtCd(fh.end - now);
+    if (!m.resetsAt || m.resetsAt <= now) return "no window running · a fresh 5-hour window starts on first use";
+  }
+  if (!m.resetsAt) return "unused this cycle · reset time unknown";
+  if (m.resetsAt <= now) return "reset " + fmtClock(m.resetsAt, now) + " · waiting for the next check";
+  return (m.predicted ? "resets about " : "resets ") + fmtClock(m.resetsAt, now) + " · in " + fmtCd(m.resetsAt - now);
+}
+
+function freshLine(acc, now, publisherAlive) {
+  const due = Math.max(acc.nextPollAt || 0, acc.backoffUntil || 0);
+  if (acc.backoffUntil && acc.backoffUntil > now)
+    return ["crit", "usage check is rate-limited · retry in " + fmtCd(acc.backoffUntil - now)];
+  if (!acc.fetchedAt) return ["idle", "waiting for the first check"];
+  let text = "checked " + fmtAge(now - acc.fetchedAt), tone = "good";
+  if (!publisherAlive) return ["idle", text];
+  if (due > now) text += " · next check in " + fmtCd(due - now);
+  else {
+    const overdue = due ? now - due : now - acc.fetchedAt;
+    text += " · check pending";
+    tone = overdue < 90 ? "good" : overdue < 600 ? "warn" : "crit";
+  }
+  if (acc.lastError) { text += " · last error: " + acc.lastError; tone = "warn"; }
+  return [tone, text];
+}
+
+function chipFor(acc) {
+  if (acc.active) return ["active", "● In use now"];
+  if (acc.group === "wait") return ["wait", "⏸ Waiting"];
+  if (acc.group === "use") return ["ready", "✓ Ready" + (acc.rank ? " · " + ordinal(acc.rank) + " in line" : "")];
+  return ["ready", acc.group ? String(acc.group) : "—"];
+}
+function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
+function publisherAlive(now) {
+  return !!data && now - data.publishedAt < (data.heartbeatS || 600) + 300;
+}
+
+function render() {
+  const cards = $("cards");
+  cards.textContent = "";
+  tickers = [];
+  const accounts = (data && data.accounts) || [];
+  const count = accounts.length;
+  $("lede").textContent = count
+    ? "Usage meters for the " + (count === 1 ? "one Claude account that is" : count + " Claude accounts that are") + " subscribed and in use right now."
+    : "Usage meters for the Claude accounts that are subscribed and in use right now.";
+  if (data && !count) cards.append(el("div", "empty", "No account is subscribed and signed in at the moment."));
+
+  for (const acc of accounts) {
+    const card = el("section", "card");
+    card.dataset.active = String(!!acc.active);
+    const head = el("div", "card-head");
+    head.append(el("h2", "card-name", "Account " + acc.n));
+    if (acc.plan) head.append(el("span", "plan", acc.plan));
+    const [kind, label] = chipFor(acc);
+    const chip = el("span", "chip", label); chip.dataset.kind = kind;
+    head.append(chip);
+    card.append(head);
+
+    if (acc.why || acc.until) {
+      const why = el("p", "why");
+      tickers.push(now => {
+        let t = acc.why || "";
+        if (acc.until && acc.until > now) t += (t ? " · " : "") + "free again " + fmtClock(acc.until, now) + " · in " + fmtCd(acc.until - now);
+        why.textContent = t; why.hidden = !t;
+      });
+      card.append(why);
+    }
+
+    const meters = el("div", "meters");
+    for (const m of acc.meters || []) {
+      const pct = Math.max(0, Math.min(100, Number(m.pct) || 0));
+      const box = el("div", "meter"); box.dataset.sev = severity(pct);
+      const top = el("div", "meter-top");
+      top.append(el("span", "meter-label", m.label));
+      const word = sevWord(pct);
+      if (word) { const w = el("span", "meter-word"); w.append(el("i"), document.createTextNode(word)); top.append(w); }
+      top.append(el("span", "meter-pct", Math.round(pct) + "%"));
+      const track = el("div", "track");
+      track.setAttribute("role", "meter");
+      track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100");
+      track.setAttribute("aria-valuenow", String(Math.round(pct)));
+      track.setAttribute("aria-label", "Account " + acc.n + ", " + m.label + ": " + Math.round(pct) + "% used");
+      const fill = el("div", "fill");
+      track.append(fill);
+      requestAnimationFrame(() => { fill.style.width = pct + "%"; if (pct > 0) fill.style.minWidth = "3px"; });
+      const cap = el("div", "meter-cap");
+      tickers.push(now => {
+        cap.textContent = meterCaption(m, acc, now);
+        track.title = Math.round(pct) + "% used · " + Math.round(100 - pct) + "% left · " + cap.textContent;
+      });
+      box.append(top, track, cap);
+      meters.append(box);
+    }
+    card.append(meters);
+
+    const fresh = el("p", "fresh"); const txt = el("span");
+    fresh.append(el("i"), txt);
+    tickers.push(now => { const [tone, t] = freshLine(acc, now, publisherAlive(now)); fresh.dataset.tone = tone; txt.textContent = t; });
+    card.append(fresh);
+    cards.append(card);
+  }
+  tick();
+}
+
+function tick() {
+  const now = Date.now() / 1000;
+  const st = $("status"), main = $("status-main"), detail = $("status-detail");
+  if (!data) {
+    st.dataset.tone = fetchError ? "warn" : "idle";
+    main.textContent = fetchError ? "Can't load the data" : "Loading…";
+    detail.textContent = fetchError;
+  } else {
+    const alive = publisherAlive(now);
+    const fetched = data.accounts.map(a => a.fetchedAt).filter(Boolean);
+    const oldest = fetched.length ? now - Math.min(...fetched) : null;
+    st.dataset.tone = alive ? "live" : "warn";
+    main.textContent = alive ? "Live" : "Not updating";
+    const parts = [];
+    if (alive) {
+      if (oldest != null) parts.push(oldest < 5 ? "data fresh" : "data ≤ " + fmtSpan(oldest) + " old");
+      if (data.hot && data.hot.length) parts.push(data.hot.join(", ") + " in use");
+    } else {
+      parts.push("the computer that reports these numbers is off or offline · last report " + fmtAge(now - data.publishedAt));
+    }
+    if (fetchError && Date.now() - lastFetchOk > 180000) parts.push("this page can't reach GitHub right now");
+    detail.textContent = parts.join(" · ");
+  }
+  for (const t of tickers) t(now);
+}
+
+async function fetchJson(url, headers) {
+  const res = await fetch(url, { cache: "no-store", headers });
+  if (!res.ok) { const e = new Error("HTTP " + res.status); e.res = res; throw e; }
+  return res.json();
+}
+
+async function load() {
+  lastFetchTry = Date.now();
+  let doc = null, usedApi = false;
+  if (Date.now() >= apiBlockedUntil) {
+    try { doc = await fetchJson(API_URL, { Accept: "application/vnd.github.raw+json" }); usedApi = true; }
+    catch (e) {
+      const res = e.res;
+      if (res && (res.status === 403 || res.status === 429)) {
+        const reset = Number(res.headers.get("x-ratelimit-reset")) * 1000;
+        apiBlockedUntil = reset > Date.now() ? reset + 2000 : Date.now() + 600000;
+      }
+    }
+  }
+  if (!doc) {
+    try { doc = await fetchJson(RAW_URL + "?t=" + Math.floor(Date.now() / 30000)); }
+    catch (e) { fetchError = "GitHub did not answer (" + e.message + ")"; }
+  }
+  if (doc && typeof doc.publishedAt === "number" && Array.isArray(doc.accounts)) {
+    fetchError = ""; lastFetchOk = Date.now();
+    if (!data || doc.publishedAt > data.publishedAt) { data = doc; render(); }
+  }
+  schedule(usedApi ? API_EVERY_MS : RAW_EVERY_MS);
+}
+function schedule(ms) {
+  clearTimeout(timer);
+  if (!document.hidden) timer = setTimeout(load, ms);
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { clearTimeout(timer); return; }
+  if (Date.now() - lastFetchTry > 20000) load(); else schedule(20000);
+});
+
+setInterval(tick, 1000);
+tick();
+load();
+</script>
+</body>
+</html>
