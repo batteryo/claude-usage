@@ -124,7 +124,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 
   <main class="cards" id="cards" aria-live="off"></main>
 
-  <p class="foot">A full bar is the most Opus an account should use in a week. Past that, Opus starts eating into the account's other limits. Figures are accurate to a point or two and update whenever the Claude Swap dashboard checks an account, usually every 5 to 10 minutes. Times are in your time zone.</p>
+  <p class="foot">The figures are percent of the account's weekly limit, the same scale as the "This week" bar on claude.ai. Opus's share is half of that limit, so a full bar means 50% used by Opus; past that, Opus starts eating into the account's other limits. Figures are accurate to a point or two and update whenever the Claude Swap dashboard checks an account, usually every 5 to 10 minutes. Times are in your time zone.</p>
 </div>
 
 <script>
@@ -175,7 +175,7 @@ const severity = pct => pct >= 90 ? "crit" : pct >= 75 ? "warn" : "ok";
 const sevWord = pct => pct >= 100 ? "None left" : pct >= 90 ? "Almost none left" : pct >= 75 ? "Running low" : "";
 
 function meterCaption(m, acc, now) {
-  const used = m.over >= 1 ? "over by " + Math.round(m.over) + "% · stop using Opus on this account" : Math.round(Math.min(100, m.used)) + "% used";
+  const used = m.ptsOver >= 1 ? "over by " + m.ptsOver + "% · stop using Opus on this account" : m.ptsUsed + "% used of Opus's " + m.ptsAll + "%";
   if (!m.resetsAt) return used;
   if (m.resetsAt <= now) return used + " · reset " + fmtClock(m.resetsAt, now) + " · waiting for the next check";
   return used + " · " + (m.predicted ? "resets about " : "resets ") + fmtClock(m.resetsAt, now) + " · in " + fmtCd(m.resetsAt - now);
@@ -210,7 +210,12 @@ function opusMeter(acc, share) {
   const F = fb ? Math.max(0, Math.min(100, Number(fb.pct) || 0)) : 0;
   const allowance = 100 - share * 100;
   const used = Math.max(0, W - share * F) / allowance * 100;   // percent of the Opus allowance
+  const half = v => Math.round(v * 2) / 2;
+  // pts*: the same amounts in percent of the WEEKLY limit - the scale claude.ai's "This week" bar uses
   return { key: "opus", label: "Opus", used, left: Math.max(0, 100 - used), over: Math.max(0, used - 100),
+           ptsAll: allowance, ptsUsed: half(Math.max(0, W - share * F)),
+           ptsLeft: half(Math.max(0, Math.min(100 - W, allowance - (W - share * F)))),
+           ptsOver: half(Math.max(0, (W - share * F) - allowance)),
            resetsAt: wk.resetsAt, predicted: wk.predicted };
 }
 function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
@@ -247,19 +252,19 @@ function render() {
       top.append(el("span", "meter-label", m.label));
       const word = sevWord(pct);
       if (word) { const w = el("span", "meter-word"); w.append(el("i"), document.createTextNode(word)); top.append(w); }
-      top.append(el("span", "meter-pct", Math.round(m.left) + "% left"));
+      top.append(el("span", "meter-pct", m.ptsLeft + "% left"));
       const track = el("div", "track");
       track.setAttribute("role", "meter");
       track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100");
       track.setAttribute("aria-valuenow", String(Math.round(pct)));
-      track.setAttribute("aria-label", "Account " + acc.n + ", Opus: " + Math.round(pct) + "% used, " + Math.round(m.left) + "% left");
+      track.setAttribute("aria-label", "Account " + acc.n + ", Opus: " + Math.round(pct) + "% of its share used, " + m.ptsLeft + "% of the weekly limit left");
       const fill = el("div", "fill");
       track.append(fill);
       requestAnimationFrame(() => { fill.style.width = pct + "%"; if (pct > 0) fill.style.minWidth = "3px"; });
       const cap = el("div", "meter-cap");
       tickers.push(now => {
         cap.textContent = meterCaption(m, acc, now);
-        track.title = Math.round(m.left) + "% left · " + cap.textContent;
+        track.title = m.ptsLeft + "% of the weekly limit left · " + cap.textContent;
       });
       box.append(top, track, cap);
       meters.append(box);
