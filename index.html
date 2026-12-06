@@ -235,7 +235,7 @@ function render() {
     if (acc.why || acc.until) {
       const why = el("p", "why");
       tickers.push(now => {
-        let t = acc.why || "";
+        let t = (acc.why || "").replace(/\bwalled\b/g, "limit reached");
         if (acc.until && acc.until > now) t += (t ? " · " : "") + "free again " + fmtClock(acc.until, now) + " · in " + fmtCd(acc.until - now);
         why.textContent = t; why.hidden = !t;
       });
