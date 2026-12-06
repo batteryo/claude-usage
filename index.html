@@ -86,35 +86,14 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 .chip[data-kind="wait"] { background: var(--warn-wash); border-color: transparent; color: var(--warn); }
 .why { margin: -8px 0 0; color: var(--ink-soft); font-size: .92rem; font-variant-numeric: tabular-nums; }
 
-/* The Opus room: one figure, one split bar of the weekly limit, a legend that carries the numbers */
-.opus { display: grid; gap: 12px; }
-.opus-figure { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
-.opus-num { font-size: 3rem; font-weight: 750; line-height: 1; letter-spacing: -0.02em; }
-.opus-what { font-size: 1.05rem; font-weight: 650; }
-.opus-note { margin: 0; color: var(--ink-soft); max-width: 62ch; }
-.opus[data-tone="crit"] .opus-note { color: var(--ink); }
-.opus-flag { display: inline-flex; align-items: center; gap: 6px; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
-.opus-flag i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn-fill); }
-.opus[data-tone="crit"] .opus-flag i { background: var(--crit-fill); }
-.split { display: flex; gap: 2px; height: 12px; }
-.split span { min-width: 3px; border-radius: 999px; }
-.seg-fable-used { background: var(--fable); } .seg-opus-used { background: var(--opus); }
-.seg-fable-kept { background: var(--fable-soft); } .seg-opus-free { background: var(--opus-soft); }
-.legend { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 28px; font-size: .92rem; }
-.legend li { display: flex; align-items: center; gap: 8px; }
-.legend i { width: 10px; height: 10px; flex: none; border-radius: 3px; }
-.legend b { margin-left: auto; font-weight: 650; font-variant-numeric: tabular-nums; }
-.legend span { color: var(--ink-soft); }
-@media (max-width: 560px) { .legend { grid-template-columns: 1fr; } }
-.sub-head { margin: 0 0 -6px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: .78rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
 .meters { display: grid; gap: 16px; }
 .meter { display: grid; gap: 6px; }
 .meter-top { display: flex; align-items: baseline; gap: 10px; }
-.meter-label { font-weight: 650; }
+.meter-label { font-weight: 650; font-size: 1.05rem; }
 .meter-word { display: inline-flex; align-items: center; gap: 5px; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
 .meter-word i { width: 8px; height: 8px; border-radius: 50%; }
-.meter-pct { margin-left: auto; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-.track { height: 8px; border-radius: 999px; background: var(--ok-track); overflow: hidden; }
+.meter-pct { margin-left: auto; font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.track { height: 12px; border-radius: 999px; background: var(--ok-track); overflow: hidden; }
 .fill { height: 100%; width: 0; min-width: 0; border-radius: 999px; background: var(--ok-fill); transition: width .5s ease; }
 .meter[data-sev="warn"] .track { background: var(--warn-track); } .meter[data-sev="warn"] .fill, .meter[data-sev="warn"] .meter-word i { background: var(--warn-fill); }
 .meter[data-sev="crit"] .track { background: var(--crit-track); } .meter[data-sev="crit"] .fill, .meter[data-sev="crit"] .meter-word i { background: var(--crit-fill); }
@@ -134,7 +113,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 <div class="wrap">
   <header class="masthead">
     <h1>Claude usage, live</h1>
-    <p class="lede" id="lede">How much Opus each account can still use before it starts taking from Fable's limit.</p>
+    <p class="lede" id="lede">How much Opus each account has left to use this week.</p>
   </header>
 
   <div class="status" id="status" role="status" data-tone="idle">
@@ -145,8 +124,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 
   <main class="cards" id="cards" aria-live="off"></main>
 
-  <p class="foot">How this is worked out: Fable has its own weekly limit, but everything, Fable included, also counts toward the account's total weekly limit. A full Fable limit takes about <span id="share">half</span> of the total weekly limit; the rest is what Opus and the other models can use without touching Fable. Go past that, and the total runs out before Fable's own limit does. The share is measured from past weeks and Claude reports whole percents, so read the figures as accurate to a point or two.</p>
-  <p class="foot">The numbers are mirrored from the Claude Swap dashboard whenever it checks an account, usually every 5 to 10 minutes, more often near a limit. Times are in your time zone.</p>
+  <p class="foot">A full bar is the most Opus an account should use in a week. Past that, Opus starts eating into the account's other limits. Figures are accurate to a point or two and update whenever the Claude Swap dashboard checks an account, usually every 5 to 10 minutes. Times are in your time zone.</p>
 </div>
 
 <script>
@@ -194,17 +172,13 @@ function fmtClock(epoch, now) {
   return (diff > 0 && diff < 86400) ? timeFmt.format(d) : dayFmt.format(d);
 }
 const severity = pct => pct >= 90 ? "crit" : pct >= 75 ? "warn" : "ok";
-const sevWord = pct => pct >= 100 ? "At limit" : pct >= 90 ? "Near limit" : pct >= 75 ? "High" : "";
+const sevWord = pct => pct >= 100 ? "None left" : pct >= 90 ? "Almost none left" : pct >= 75 ? "Running low" : "";
 
 function meterCaption(m, acc, now) {
-  if (m.key === "5h") {
-    const fh = acc.fiveHour || {};
-    if (fh.src === "anchor" && fh.end) return "window open · resets about " + fmtClock(fh.end, now) + " · in " + fmtCd(fh.end - now);
-    if (!m.resetsAt || m.resetsAt <= now) return "no window running · a fresh 5-hour window starts on first use";
-  }
-  if (!m.resetsAt) return "unused this cycle · reset time unknown";
-  if (m.resetsAt <= now) return "reset " + fmtClock(m.resetsAt, now) + " · waiting for the next check";
-  return (m.predicted ? "resets about " : "resets ") + fmtClock(m.resetsAt, now) + " · in " + fmtCd(m.resetsAt - now);
+  const used = m.over >= 1 ? "over by " + Math.round(m.over) + "% · stop using Opus on this account" : Math.round(Math.min(100, m.used)) + "% used";
+  if (!m.resetsAt) return used;
+  if (m.resetsAt <= now) return used + " · reset " + fmtClock(m.resetsAt, now) + " · waiting for the next check";
+  return used + " · " + (m.predicted ? "resets about " : "resets ") + fmtClock(m.resetsAt, now) + " · in " + fmtCd(m.resetsAt - now);
 }
 
 function freshLine(acc, now, publisherAlive) {
@@ -224,66 +198,20 @@ function freshLine(acc, now, publisherAlive) {
   return [tone, text];
 }
 
-// Weekly limit split four ways. All figures are percent of the TOTAL weekly limit.
-// share = the part of the total weekly that a full Fable limit costs.
-function opusRoom(acc, share) {
+// The one meter of a card. Opus has no limit of its own: it draws on the total
+// weekly limit, of which the part (1 - share) can go to Opus without cutting
+// into the other limits. used = the non-reserved part already spent.
+function opusMeter(acc, share) {
   const find = k => (acc.meters || []).find(m => m.key === k);
   const wk = find("7d");
   if (!wk) return null;
   const fb = find("sc:Fable");
   const W = Math.max(0, Math.min(100, Number(wk.pct) || 0));
   const F = fb ? Math.max(0, Math.min(100, Number(fb.pct) || 0)) : 0;
-  const fableUsed = Math.min(share * F, W);
-  const otherUsed = W - fableUsed;
-  const left = 100 - W;
-  const fableNeeds = share * (100 - F);          // what Fable still needs to reach its own limit
-  const kept = Math.min(fableNeeds, left);
-  const free = left - kept;                      // Opus can take this without touching Fable
-  const taken = fableNeeds - kept;               // > 0: other models already ate into Fable
-  return { W, F, fableUsed, otherUsed, kept, free, taken, allowance: 100 - share * 100,
-           fableMax: Math.min(100, F + kept / share) };
-}
-const pc = v => (Math.round(v * 2) / 2) + "%";   // halves: the share is one half, the inputs whole percents
-
-function opusBlock(acc, r) {
-  const box = el("div", "opus");
-  const over = r.taken >= 1, fableDone = r.F >= 99.5;
-  const tone = over ? "crit" : (r.free < 10 && !fableDone) ? "warn" : "ok";
-  box.dataset.tone = tone;
-  const fig = el("div", "opus-figure");
-  fig.append(el("span", "opus-num", pc(over ? 0 : r.free)));
-  fig.append(el("span", "opus-what", "of the weekly limit is free for Opus"));
-  if (tone !== "ok") { const f = el("span", "opus-flag"); f.append(el("i"), document.createTextNode(over ? "Opus is taking from Fable" : "Almost none left")); fig.append(f); }
-  box.append(fig);
-  let note;
-  if (over) note = "Other models have already used about " + pc(r.taken) + " of the weekly limit that Fable needed. Fable can now only reach about " + pc(r.fableMax) + " of its own limit this week; every bit of Opus from here lowers that further.";
-  else if (fableDone) note = "Fable has reached its own limit for this week, so everything that is left can go to Opus.";
-  else note = "Opus can use this much without taking anything from Fable. The other " + pc(r.kept) + " that is left is what Fable still needs to reach its own limit.";
-  box.append(el("p", "opus-note", note));
-
-  const parts = [
-    ["seg-fable-used", "Fable, used", r.fableUsed],
-    ["seg-opus-used", "Opus and other models, used", r.otherUsed],
-    ["seg-fable-kept", "Kept for Fable", r.kept],
-    ["seg-opus-free", "Free for Opus", r.free],
-  ];
-  const bar = el("div", "split");
-  bar.setAttribute("role", "img");
-  bar.setAttribute("aria-label", "Account " + acc.n + ", total weekly limit: " + parts.map(p => p[1] + " " + pc(p[2])).join(", "));
-  const legend = el("ul", "legend");
-  for (const [cls, name, v] of parts) {
-    if (v >= 0.5) { const s = el("span", cls); s.style.flex = v + " 1 0"; s.title = name + ": " + pc(v) + " of the weekly limit"; bar.append(s); }
-    const li = el("li"); li.append(el("i", cls), el("span", "", name), el("b", "", pc(v))); legend.append(li);
-  }
-  box.append(bar, legend);
-  return box;
-}
-
-function chipFor(acc) {
-  if (acc.active) return ["active", "● In use now"];
-  if (acc.group === "wait") return ["wait", "⏸ Waiting"];
-  if (acc.group === "use") return ["ready", "✓ Ready" + (acc.rank ? " · " + ordinal(acc.rank) + " in line" : "")];
-  return ["ready", acc.group ? String(acc.group) : "—"];
+  const allowance = 100 - share * 100;
+  const used = Math.max(0, W - share * F) / allowance * 100;   // percent of the Opus allowance
+  return { key: "opus", label: "Opus", used, left: Math.max(0, 100 - used), over: Math.max(0, used - 100),
+           resetsAt: wk.resetsAt, predicted: wk.predicted };
 }
 function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
@@ -298,7 +226,6 @@ function render() {
   const accounts = (data && data.accounts) || [];
   const count = accounts.length;
   const share = (data && typeof data.fableShare === "number") ? data.fableShare : 0.5;
-  $("share").textContent = Math.abs(share - 0.5) < 0.02 ? "half" : Math.round(share * 100) + "%";
   if (data && !count) cards.append(el("div", "empty", "No account is subscribed and signed in at the moment."));
 
   for (const acc of accounts) {
@@ -307,46 +234,32 @@ function render() {
     const head = el("div", "card-head");
     head.append(el("h2", "card-name", "Account " + acc.n));
     if (acc.plan) head.append(el("span", "plan", acc.plan));
-    const [kind, label] = chipFor(acc);
-    const chip = el("span", "chip", label); chip.dataset.kind = kind;
-    head.append(chip);
+    if (acc.active) { const chip = el("span", "chip", "● In use now"); chip.dataset.kind = "active"; head.append(chip); }
     card.append(head);
 
-    if (acc.why || acc.until) {
-      const why = el("p", "why");
-      tickers.push(now => {
-        let t = (acc.why || "").replace(/\bwalled\b/g, "limit reached");
-        if (acc.until && acc.until > now) t += (t ? " · " : "") + "free again " + fmtClock(acc.until, now) + " · in " + fmtCd(acc.until - now);
-        why.textContent = t; why.hidden = !t;
-      });
-      card.append(why);
-    }
-
-    const room = opusRoom(acc, share);
-    if (room) card.append(opusBlock(acc, room));
-    if (room) card.append(el("h3", "sub-head", "The two limits as Claude reports them"));
 
     const meters = el("div", "meters");
-    for (const m of acc.meters || []) {
-      const pct = Math.max(0, Math.min(100, Number(m.pct) || 0));
+    const om = opusMeter(acc, share);
+    for (const m of om ? [om] : []) {
+      const pct = Math.max(0, Math.min(100, m.used));
       const box = el("div", "meter"); box.dataset.sev = severity(pct);
       const top = el("div", "meter-top");
       top.append(el("span", "meter-label", m.label));
       const word = sevWord(pct);
       if (word) { const w = el("span", "meter-word"); w.append(el("i"), document.createTextNode(word)); top.append(w); }
-      top.append(el("span", "meter-pct", Math.round(pct) + "%"));
+      top.append(el("span", "meter-pct", Math.round(m.left) + "% left"));
       const track = el("div", "track");
       track.setAttribute("role", "meter");
       track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100");
       track.setAttribute("aria-valuenow", String(Math.round(pct)));
-      track.setAttribute("aria-label", "Account " + acc.n + ", " + m.label + ": " + Math.round(pct) + "% used");
+      track.setAttribute("aria-label", "Account " + acc.n + ", Opus: " + Math.round(pct) + "% used, " + Math.round(m.left) + "% left");
       const fill = el("div", "fill");
       track.append(fill);
       requestAnimationFrame(() => { fill.style.width = pct + "%"; if (pct > 0) fill.style.minWidth = "3px"; });
       const cap = el("div", "meter-cap");
       tickers.push(now => {
         cap.textContent = meterCaption(m, acc, now);
-        track.title = Math.round(pct) + "% used · " + Math.round(100 - pct) + "% left · " + cap.textContent;
+        track.title = Math.round(m.left) + "% left · " + cap.textContent;
       });
       box.append(top, track, cap);
       meters.append(box);
@@ -378,7 +291,6 @@ function tick() {
     const parts = [];
     if (alive) {
       if (oldest != null) parts.push(oldest < 5 ? "data fresh" : "data ≤ " + fmtSpan(oldest) + " old");
-      if (data.hot && data.hot.length) parts.push(data.hot.join(", ") + " in use");
     } else {
       parts.push("the computer that reports these numbers is off or offline · last report " + fmtAge(now - data.publishedAt));
     }
