@@ -83,6 +83,8 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 .plan { color: var(--ink-soft); }
 .chip { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule-strong); border-radius: 999px; padding: 2px 11px; font-size: .86rem; font-weight: 650; white-space: nowrap; }
 .chip[data-kind="active"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chip ~ .chip { margin-left: 0; }
+.chip[data-kind="reset"] { background: var(--fable-soft); border-color: transparent; color: var(--ink); }
 .chip[data-kind="wait"] { background: var(--warn-wash); border-color: transparent; color: var(--warn); }
 .why { margin: -8px 0 0; color: var(--ink-soft); font-size: .92rem; font-variant-numeric: tabular-nums; }
 
@@ -125,7 +127,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 
   <main class="cards" id="cards" aria-live="off"></main>
 
-  <p class="foot">Opus left is how much of the weekly limit Opus can still use without taking from Fable (Fable needs about half of the weekly limit). Numbers update every 5 to 10 minutes; times are in your time zone.</p>
+  <p class="foot">Opus left is how much of the weekly limit Opus can still use without taking from Fable (Fable needs about half of the weekly limit). “Reset used” marks an account whose Fable limit was refilled early by a limit reset; the mark stays until that account's regular weekly reset. Numbers update every 5 to 10 minutes; times are in your time zone.</p>
 </div>
 
 <script>
@@ -214,6 +216,32 @@ function opusMeter(acc, share) {
            ptsOver: half(Math.max(0, (W - share * F) - allowance)),
            resetsAt: wk.resetsAt, predicted: wk.predicted };
 }
+// A limit reset refilled this account's Fable limit in the weekly cycle that
+// is still running: shown until the regular weekly reset (mark.until).
+function resetMark(acc, now) {
+  const r = acc.reset;
+  if (!r || typeof r.at !== "number" || r.at > now + 300) return null;
+  if (typeof r.until === "number" ? r.until <= now : now - r.at >= 7 * 86400) return null;
+  return r;
+}
+// The limit resets the account still holds that would refill Fable: one line.
+function resetsLeftText(acc, now) {
+  const rl = acc.resetsLeft;
+  if (!rl || !Array.isArray(rl.grants)) return "";
+  const live = rl.grants.filter(g => g.left > 0 && !(typeof g.ends === "number" && g.ends <= now));
+  const sum = kind => live.filter(g => g.kind === kind).reduce((n, g) => n + g.left, 0);
+  const fable = sum("fable"), full = sum("full"), total = fable + full;
+  let t;
+  if (!total) t = "⟲ No Fable resets left";
+  else {
+    t = "⟲ " + total + " Fable reset" + (total === 1 ? "" : "s") + " left";
+    if (full) t += fable ? " (" + full + " also refill" + (full === 1 ? "s" : "") + " the weekly)" : total === 1 ? " (also refills the weekly)" : " (they also refill the weekly)";
+    const ends = live.map(g => g.ends).filter(e => typeof e === "number");
+    if (ends.length) { const e = Math.min(...ends); t += " · " + (total === 1 ? "use by " : "first expires ") + fmtClock(e, now) + (e - now < 3 * 86400 ? " · in " + fmtCd(e - now) : ""); }
+  }
+  if (typeof rl.checkedAt === "number" && now - rl.checkedAt > 3 * 3600) t += " · as of " + fmtAge(now - rl.checkedAt);
+  return t;
+}
 function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
 function publisherAlive(now) {
@@ -235,8 +263,20 @@ function render() {
     const head = el("div", "card-head");
     head.append(el("h2", "card-name", "Account " + acc.n));
     if (acc.plan) head.append(el("span", "plan", acc.plan));
+    const full = acc.reset && acc.reset.kind === "full";
+    const rchip = el("span", "chip", full ? "⟲ Full reset used" : "⟲ Fable reset used"); rchip.dataset.kind = "reset";
+    const rnote = el("p", "why");
+    head.append(rchip);
     if (acc.active) { const chip = el("span", "chip", "● In use now"); chip.dataset.kind = "active"; head.append(chip); }
-    card.append(head);
+    card.append(head, rnote);
+    tickers.push(now => {
+      const r = resetMark(acc, now);
+      rchip.hidden = rnote.hidden = !r;
+      if (!r) return;
+      let t = (full ? "Weekly and Fable limits" : "Fable limit") + " refilled by a limit reset " + fmtClock(r.at, now) + " · " + fmtAge(now - r.at);
+      if (typeof r.before === "number") t += " · Fable was " + Math.round(r.before) + "% used";
+      rnote.textContent = t;
+    });
 
 
     const meters = el("div", "meters");
@@ -270,6 +310,9 @@ function render() {
       tickers.push(now => { resets.textContent = wk.resetsAt <= now ? "reset " + fmtClock(wk.resetsAt, now) + " · waiting for the next check" : (wk.predicted ? "resets about " : "resets ") + fmtClock(wk.resetsAt, now) + " · in " + fmtCd(wk.resetsAt - now); });
       meters.append(resets);
     }
+    const left = el("div", "meter-cap");
+    tickers.push(now => { const t = resetsLeftText(acc, now); left.hidden = !t; left.textContent = t; });
+    meters.append(left);
     card.append(meters);
 
     const fresh = el("p", "fresh"); const txt = el("span");
