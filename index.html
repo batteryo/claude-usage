@@ -87,6 +87,8 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 .chip[data-kind="reset"] { background: var(--fable-soft); border-color: transparent; color: var(--ink); }
 .chip[data-kind="wait"] { background: var(--warn-wash); border-color: transparent; color: var(--warn); }
 .why { margin: -8px 0 0; color: var(--ink-soft); font-size: .92rem; font-variant-numeric: tabular-nums; }
+.why b { color: var(--ink); font-weight: 650; }
+.why[data-tone="warn"], .why[data-tone="warn"] b { color: var(--warn); }
 
 .meters { display: grid; gap: 16px; }
 .meter { display: grid; gap: 6px; }
@@ -127,7 +129,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 
   <main class="cards" id="cards" aria-live="off"></main>
 
-  <p class="foot">Opus left is how much of the weekly limit Opus can still use without taking from Fable (Fable needs about half of the weekly limit). “Reset used” marks an account whose Fable limit was refilled early by a limit reset; the mark stays until that account's regular weekly reset. Numbers update every 5 to 10 minutes; times are in your time zone.</p>
+  <p class="foot">Opus left is how much of the weekly limit Opus can still use without taking from Fable (Fable needs about half of the weekly limit). “Reset used” marks an account whose Fable limit was refilled early by a limit reset; the mark stays until that account's regular weekly reset. Subscription shows the time left until the account's next monthly renewal; where only the renewal day is known, it counts days. Numbers update every 5 to 10 minutes; times are in your time zone.</p>
 </div>
 
 <script>
@@ -242,6 +244,23 @@ function resetsLeftText(acc, now) {
   if (typeof rl.checkedAt === "number" && now - rl.checkedAt > 3 * 3600) t += " · as of " + fmtAge(now - rl.checkedAt);
   return t;
 }
+// Time left on the account's subscription: up to its next monthly renewal, or
+// to its end when it is marked as not renewing. -> [time left, the rest] or null.
+// exact=false: only the day is known (a UTC date), so the count is in days.
+const utcDayFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+function subParts(acc, now) {
+  const s = acc.sub;
+  if (!s || typeof s.at !== "number") return null;
+  const verb = s.renews === false ? "ends" : "renews", tail = s.renews === false ? " · not renewing" : "";
+  if (s.exact) {
+    if (s.at <= now) return now - s.at < 6 * 3600 ? ["", verb + " now" + tail] : null;
+    return [fmtCd(s.at - now) + " left", verb + " " + fmtClock(s.at, now) + tail];
+  }
+  const days = Math.round((s.at - Math.floor(now / 86400) * 86400) / 86400);
+  if (days < -1) return null;
+  if (days <= 0) return ["", verb + " today" + tail];
+  return [days + (days === 1 ? " day left" : " days left"), verb + " " + utcDayFmt.format(new Date(s.at * 1000)) + tail];
+}
 function ordinal(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
 function publisherAlive(now) {
@@ -268,7 +287,16 @@ function render() {
     const rnote = el("p", "why");
     head.append(rchip);
     if (acc.active) { const chip = el("span", "chip", "● In use now"); chip.dataset.kind = "active"; head.append(chip); }
-    card.append(head, rnote);
+    const subLine = el("p", "why"), subLeft = el("b"), subRest = el("span");
+    subLine.append("Subscription: ", subLeft, subRest);
+    card.append(head, subLine, rnote);
+    tickers.push(now => {
+      const p = subParts(acc, now);
+      subLine.hidden = !p;
+      if (!p) return;
+      subLeft.textContent = p[0]; subRest.textContent = (p[0] ? " · " : "") + p[1];
+      subLine.dataset.tone = acc.sub.renews === false ? "warn" : "";
+    });
     tickers.push(now => {
       const r = resetMark(acc, now);
       rchip.hidden = rnote.hidden = !r;
