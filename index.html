@@ -81,6 +81,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .card-name { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.4rem; line-height: 1.15; }
 .plan { color: var(--ink-soft); }
+.mail { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .chip { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--rule-strong); border-radius: 999px; padding: 2px 11px; font-size: .86rem; font-weight: 650; white-space: nowrap; }
 .chip[data-kind="active"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .chip ~ .chip { margin-left: 0; }
@@ -281,6 +282,7 @@ function render() {
     card.dataset.active = String(!!acc.active);
     const head = el("div", "card-head");
     head.append(el("h2", "card-name", "Account " + acc.n));
+    if (acc.email) head.append(el("span", "mail", acc.email));
     if (acc.plan) head.append(el("span", "plan", acc.plan));
     const full = acc.reset && acc.reset.kind === "full";
     const rchip = el("span", "chip", full ? "⟲ Full reset used" : "⟲ Fable reset used"); rchip.dataset.kind = "reset";
