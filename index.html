@@ -26,7 +26,6 @@
   --warn-fill: #c27100; --warn-track: #f6e6cd;
   --crit-fill: #d43536; --crit-track: #f8dcdc;
   --fable: #a8407f; --fable-soft: #e6c5d9;
-  --opus: #257de0;  --opus-soft: #c4dcf7;
   --good: #1b7547;
   --warn: #874800;
   --warn-wash: #fbf0df;
@@ -48,7 +47,6 @@
     --warn-fill: #f0aa2c; --warn-track: #43330f;
     --crit-fill: #ee6b6c; --crit-track: #4a2122;
     --fable: #d86aae; --fable-soft: #5b2f4a;
-    --opus: #338ced;  --opus-soft: #1d3f66;
     --good: #72d3a1;
     --warn: #efb466;
     --warn-wash: #2b2010;
@@ -95,7 +93,6 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 .meter { display: grid; gap: 6px; }
 .meter-top { display: flex; align-items: baseline; gap: 10px; }
 .meter-label { font-weight: 650; }
-.meter:first-child .meter-label { font-size: 1.15rem; } .meter:first-child .meter-pct { font-size: 1.7rem; } .meter:first-child .track { height: 12px; }
 .meter-word { display: inline-flex; align-items: center; gap: 5px; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
 .meter-word i { width: 8px; height: 8px; border-radius: 50%; }
 .meter-pct { margin-left: auto; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
@@ -119,7 +116,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 <div class="wrap">
   <header class="masthead">
     <h1>Claude usage, live</h1>
-    <p class="lede" id="lede">How much Opus each account has left this week, with its weekly and Fable usage.</p>
+    <p class="lede" id="lede">Each account's weekly and Fable usage this week.</p>
   </header>
 
   <div class="status" id="status" role="status" data-tone="idle">
@@ -130,7 +127,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 
   <main class="cards" id="cards" aria-live="off"></main>
 
-  <p class="foot">Opus left is how much of the weekly limit Opus can still use without taking from Fable (Fable needs about half of the weekly limit). “Reset used” marks an account whose Fable limit was refilled early by a limit reset; the mark stays until that account's regular weekly reset. Subscription shows the time left until the account's next monthly renewal; where only the renewal day is known, it counts days. Numbers update every 5 to 10 minutes; times are in your time zone.</p>
+  <p class="foot">“Reset used” marks an account whose Fable limit was refilled early by a limit reset; the mark stays until that account's regular weekly reset. Subscription shows the time left until the account's next monthly renewal; where only the renewal day is known, it counts days. Numbers update every 5 to 10 minutes; times are in your time zone.</p>
 </div>
 
 <script>
@@ -178,8 +175,6 @@ function fmtClock(epoch, now) {
   return (diff > 0 && diff < 86400) ? timeFmt.format(d) : dayFmt.format(d);
 }
 const severity = pct => pct >= 90 ? "crit" : pct >= 75 ? "warn" : "ok";
-const sevWord = pct => pct >= 100 ? "None left" : pct >= 90 ? "Almost none left" : pct >= 75 ? "Running low" : "";
-
 const usedWord = pct => pct >= 100 ? "At limit" : pct >= 90 ? "Near limit" : pct >= 75 ? "High" : "";
 
 function freshLine(acc, now, publisherAlive) {
@@ -199,26 +194,6 @@ function freshLine(acc, now, publisherAlive) {
   return [tone, text];
 }
 
-// The one meter of a card. Opus has no limit of its own: it draws on the total
-// weekly limit, of which the part (1 - share) can go to Opus without cutting
-// into the other limits. used = the non-reserved part already spent.
-function opusMeter(acc, share) {
-  const find = k => (acc.meters || []).find(m => m.key === k);
-  const wk = find("7d");
-  if (!wk) return null;
-  const fb = find("sc:Fable");
-  const W = Math.max(0, Math.min(100, Number(wk.pct) || 0));
-  const F = fb ? Math.max(0, Math.min(100, Number(fb.pct) || 0)) : 0;
-  const allowance = 100 - share * 100;
-  const used = Math.max(0, W - share * F) / allowance * 100;   // percent of the Opus allowance
-  const half = v => Math.round(v * 2) / 2;
-  // pts*: the same amounts in percent of the WEEKLY limit - the scale claude.ai's "This week" bar uses
-  return { key: "opus", label: "Opus", used, left: Math.max(0, 100 - used), over: Math.max(0, used - 100),
-           ptsAll: allowance, ptsUsed: half(Math.max(0, W - share * F)),
-           ptsLeft: half(Math.max(0, Math.min(100 - W, allowance - (W - share * F)))),
-           ptsOver: half(Math.max(0, (W - share * F) - allowance)),
-           resetsAt: wk.resetsAt, predicted: wk.predicted };
-}
 // A limit reset refilled this account's Fable limit in the weekly cycle that
 // is still running: shown until the regular weekly reset (mark.until).
 function resetMark(acc, now) {
@@ -274,7 +249,6 @@ function render() {
   tickers = [];
   const accounts = (data && data.accounts) || [];
   const count = accounts.length;
-  const share = (data && typeof data.fableShare === "number") ? data.fableShare : 0.5;
   if (data && !count) cards.append(el("div", "empty", "No account is subscribed and signed in at the moment."));
 
   for (const acc of accounts) {
@@ -310,24 +284,22 @@ function render() {
 
 
     const meters = el("div", "meters");
-    const om = opusMeter(acc, share);
-    const list = (om ? [om] : []).concat((acc.meters || []).filter(m => m.key !== "5h" || (m.resetsAt && m.resetsAt > Date.now() / 1000)));
+    const list = (acc.meters || []).filter(m => m.key !== "5h" || (m.resetsAt && m.resetsAt > Date.now() / 1000));
     for (const m of list) {
-      const isOpus = m.key === "opus";
-      const pct = Math.max(0, Math.min(100, Number(isOpus ? m.used : m.pct) || 0));
+      const pct = Math.max(0, Math.min(100, Number(m.pct) || 0));
       const box = el("div", "meter"); box.dataset.sev = severity(pct);
       const top = el("div", "meter-top");
-      top.append(el("span", "meter-label", isOpus ? "Opus" : m.key === "7d" ? "Weekly" : m.key === "5h" ? "5-hour" : m.label.replace(" · weekly", "")));
-      const word = isOpus ? (m.ptsOver >= 1 ? "Over by " + m.ptsOver + "% · stop using Opus here" : sevWord(pct)) : usedWord(pct);
+      top.append(el("span", "meter-label", m.key === "7d" ? "Weekly" : m.key === "5h" ? "5-hour" : m.label.replace(" · weekly", "")));
+      const word = usedWord(pct);
       if (word) { const w = el("span", "meter-word"); w.append(el("i"), document.createTextNode(word)); top.append(w); }
-      const figure = isOpus ? m.ptsLeft + "% left" : Math.round(pct) + "% used";
+      const figure = Math.round(pct) + "% used";
       top.append(el("span", "meter-pct", figure));
       const track = el("div", "track");
       track.setAttribute("role", "meter");
       track.setAttribute("aria-valuemin", "0"); track.setAttribute("aria-valuemax", "100");
       track.setAttribute("aria-valuenow", String(Math.round(pct)));
-      track.setAttribute("aria-label", "Account " + acc.n + ", " + (isOpus ? "Opus: " + figure + " of the weekly limit" : m.label + ": " + figure));
-      track.title = isOpus ? figure + " · " + m.ptsUsed + "% used of Opus's " + m.ptsAll + "% of the weekly limit" : m.label + ": " + figure;
+      track.setAttribute("aria-label", "Account " + acc.n + ", " + m.label + ": " + figure);
+      track.title = m.label + ": " + figure;
       const fill = el("div", "fill");
       track.append(fill);
       requestAnimationFrame(() => { fill.style.width = pct + "%"; if (pct > 0) fill.style.minWidth = "3px"; });
