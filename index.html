@@ -93,13 +93,11 @@ h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(
 .meter { display: grid; gap: 6px; }
 .meter-top { display: flex; align-items: baseline; gap: 10px; }
 .meter-label { font-weight: 650; }
-.meter-word { display: inline-flex; align-items: center; gap: 5px; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
-.meter-word i { width: 8px; height: 8px; border-radius: 50%; }
 .meter-pct { margin-left: auto; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .track { height: 8px; border-radius: 999px; background: var(--ok-track); overflow: hidden; }
 .fill { height: 100%; width: 0; min-width: 0; border-radius: 999px; background: var(--ok-fill); transition: width .5s ease; }
-.meter[data-sev="warn"] .track { background: var(--warn-track); } .meter[data-sev="warn"] .fill, .meter[data-sev="warn"] .meter-word i { background: var(--warn-fill); }
-.meter[data-sev="crit"] .track { background: var(--crit-track); } .meter[data-sev="crit"] .fill, .meter[data-sev="crit"] .meter-word i { background: var(--crit-fill); }
+.meter[data-sev="warn"] .track { background: var(--warn-track); } .meter[data-sev="warn"] .fill { background: var(--warn-fill); }
+.meter[data-sev="crit"] .track { background: var(--crit-track); } .meter[data-sev="crit"] .fill { background: var(--crit-fill); }
 .meter-cap { color: var(--ink-soft); font-size: .92rem; font-variant-numeric: tabular-nums; }
 
 .fresh { margin: 0; padding-top: 12px; border-top: 1px solid var(--rule); display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: .88rem; font-variant-numeric: tabular-nums; }
@@ -175,7 +173,6 @@ function fmtClock(epoch, now) {
   return (diff > 0 && diff < 86400) ? timeFmt.format(d) : dayFmt.format(d);
 }
 const severity = pct => pct >= 90 ? "crit" : pct >= 75 ? "warn" : "ok";
-const usedWord = pct => pct >= 100 ? "At limit" : pct >= 90 ? "Near limit" : pct >= 75 ? "High" : "";
 
 function freshLine(acc, now, publisherAlive) {
   const due = Math.max(acc.nextPollAt || 0, acc.backoffUntil || 0);
@@ -290,8 +287,6 @@ function render() {
       const box = el("div", "meter"); box.dataset.sev = severity(pct);
       const top = el("div", "meter-top");
       top.append(el("span", "meter-label", m.key === "7d" ? "Weekly" : m.key === "5h" ? "5-hour" : m.label.replace(" · weekly", "")));
-      const word = usedWord(pct);
-      if (word) { const w = el("span", "meter-word"); w.append(el("i"), document.createTextNode(word)); top.append(w); }
       const figure = Math.round(pct) + "% used";
       top.append(el("span", "meter-pct", figure));
       const track = el("div", "track");
