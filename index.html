@@ -199,18 +199,20 @@ function resetMark(acc, now) {
   if (typeof r.until === "number" ? r.until <= now : now - r.at >= 7 * 86400) return null;
   return r;
 }
-// The limit resets the account still holds that would refill Fable: one line.
+// All the limit resets the account still holds, whatever they refill: one line.
+const RESET_KINDS = [["full", "full"], ["weekly", "weekly"], ["fable", "Fable"], ["5h", "5-hour"], ["other", "other"]];
 function resetsLeftText(acc, now) {
   const rl = acc.resetsLeft;
   if (!rl || !Array.isArray(rl.grants)) return "";
   const live = rl.grants.filter(g => g.left > 0 && !(typeof g.ends === "number" && g.ends <= now));
-  const sum = kind => live.filter(g => g.kind === kind).reduce((n, g) => n + g.left, 0);
-  const fable = sum("fable"), full = sum("full"), total = fable + full;
+  const known = new Set(RESET_KINDS.map(k => k[0]));
+  const sum = kind => live.filter(g => (known.has(g.kind) ? g.kind : "other") === kind).reduce((n, g) => n + g.left, 0);
+  const total = live.reduce((n, g) => n + g.left, 0);
   let t;
-  if (!total) t = "⟲ No Fable resets left";
+  if (!total) t = "⟲ No resets left";
   else {
-    t = "⟲ " + total + " Fable reset" + (total === 1 ? "" : "s") + " left";
-    if (full) t += fable ? " (" + full + " also refill" + (full === 1 ? "s" : "") + " the weekly)" : total === 1 ? " (also refills the weekly)" : " (they also refill the weekly)";
+    const parts = RESET_KINDS.map(([kind, name]) => [sum(kind), name]).filter(p => p[0]);
+    t = "⟲ " + total + " reset" + (total === 1 ? "" : "s") + " left (" + parts.map(([n, name]) => parts.length > 1 ? n + " " + name : name).join(", ") + ")";
     const ends = live.map(g => g.ends).filter(e => typeof e === "number");
     if (ends.length) { const e = Math.min(...ends); t += " · " + (total === 1 ? "use by " : "first expires ") + fmtClock(e, now) + (e - now < 3 * 86400 ? " · in " + fmtCd(e - now) : ""); }
   }
